@@ -21,23 +21,26 @@ import android.provider.Settings
 import android.util.Log
 
 object Channels {
-    const val STATUS = "status"
     const val ALARM = "alarm"
     const val SELFTEST = "selftest"
-    const val REMINDER = "reminder"
+    const val PROTECTION = "protection"
 
-    const val ID_STATUS = 1
     const val ID_ALARM = 2
-    const val ID_REMINDER = 3
     const val ID_SELFTEST = 4
+    const val ID_PROTECTION = 5
+
+    /** Accent colour of the app's notifications (deep mint). */
+    const val COLOR = 0xFF13806B.toInt()
+
+    /** Channels and notification ids of older versions: the permanent status and the reminder. */
+    private val OLD_CHANNELS = listOf("status", "reminder")
+    private val OLD_IDS = listOf(1, 3)
 
     fun ensure(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(STATUS, "Protection status", NotificationManager.IMPORTANCE_LOW)
-        )
-        nm.createNotificationChannel(
-            NotificationChannel(ALARM, "Alarm", NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(ALARM, "Keys alarm", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "The alarm that rings when your keys are left behind."
                 // The sound is played by the app on the alarm stream, not by the notification.
                 setSound(null, null)
                 enableVibration(false)
@@ -45,20 +48,25 @@ object Channels {
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(SELFTEST, "Self-test", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(PROTECTION, "Protection problems", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "One notice when Bluetooth, Location or notification access is switched off."
+            }
         )
         nm.createNotificationChannel(
-            NotificationChannel(REMINDER, "Disabled reminder", NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(SELFTEST, "Self-test", NotificationManager.IMPORTANCE_LOW)
         )
+        for (id in OLD_IDS) nm.cancel(id)
+        for (ch in OLD_CHANNELS) {
+            if (nm.getNotificationChannel(ch) != null) nm.deleteNotificationChannel(ch)
+        }
     }
 }
 
 /** Plays the alarm: full volume on the alarm stream, vibration, full-screen notification. */
 object AlarmPlayer {
     enum class Kind(val title: String, val maxMillis: Long) {
-        KEYS("KEYS LEFT BEHIND", 10 * 60_000L),
-        WARNING("KEY ALARM IS NOT PROTECTING YOU", 30_000L),
-        TEST("Key Alarm test", 15_000L),
+        KEYS("Keys left behind", 10 * 60_000L),
+        TEST("Test alarm", 15_000L),
     }
 
     @Volatile
@@ -83,13 +91,13 @@ object AlarmPlayer {
     fun start(ctx: Context, kind: Kind, why: String) {
         val c = ctx.applicationContext
         val current = active
-        // A real alarm is never replaced by a warning or a test.
+        // A real alarm is never replaced by a test.
         if (current == Kind.KEYS) return
         if (current != null) release(c)
 
         active = kind
         reason = why
-        Prefs.setLastEvent(c, "${java.text.DateFormat.getDateTimeInstance().format(java.util.Date())}: ${kind.title}. $why")
+        if (kind == Kind.KEYS) Prefs.setLastEvent(c, kind.title, why)
 
         try {
             val pm = c.getSystemService(PowerManager::class.java)
@@ -109,7 +117,7 @@ object AlarmPlayer {
         }
 
         startSound(c)
-        startVibration(c)
+        if (Prefs.vibrate(c)) startVibration(c)
         showNotification(c, kind, why)
 
         try {
@@ -168,7 +176,9 @@ object AlarmPlayer {
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
+        val chosen = Prefs.sound(c)?.let { Uri.parse(it) }
         val candidates: List<Uri?> = listOf(
+            chosen,
             RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_ALARM),
             Settings.System.DEFAULT_ALARM_ALERT_URI,
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
@@ -210,7 +220,8 @@ object AlarmPlayer {
         )
         val noIcon: Icon? = null
         val n = Notification.Builder(c, Channels.ALARM)
-            .setSmallIcon(R.drawable.ic_bell)
+            .setSmallIcon(R.drawable.ic_stat_key)
+            .setColor(Channels.COLOR)
             .setContentTitle(kind.title)
             .setContentText(why)
             .setStyle(Notification.BigTextStyle().bigText(why))
@@ -220,7 +231,7 @@ object AlarmPlayer {
             .setFullScreenIntent(open, true)
             .addAction(Notification.Action.Builder(noIcon, "Stop", ActionReceiver.stop(c)).build())
             .addAction(
-                Notification.Action.Builder(noIcon, "Stop + disable 1 h", ActionReceiver.pause(c, 60)).build()
+                Notification.Action.Builder(noIcon, "Stop and pause 1 h", ActionReceiver.pause(c, 60)).build()
             )
             .build()
         c.getSystemService(NotificationManager::class.java).notify(Channels.ID_ALARM, n)

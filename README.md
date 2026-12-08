@@ -1,25 +1,38 @@
 # Key Alarm
 
 Android app that turns the "left behind" notification of a Chipolo POP/LOOP tag into a real,
-looping alarm, and that complains loudly when it is not able to protect you.
+looping alarm. Otherwise it stays quiet: no permanent notification, and one notice only when it
+stops being able to protect you.
 
 ## How it works
 
 - A notification listener watches the Chipolo app and Google Find Hub. When either shows its
   out-of-range or left-behind alert, the app plays the alarm sound on the alarm stream at full
   volume, vibrates, and shows a full-screen stop button. Silent mode does not mute it.
-- A permanent foreground service checks Bluetooth, Location and notification access. If one is
-  switched off it tries to repair it (Bluetooth is switched back on), and if it is still broken
-  after 20 seconds it sounds a 30 second warning, repeated every 15 minutes until fixed.
-- "Disable" (1 hour, 8 hours, or until re-armed) silences everything on purpose. The status
-  notification always shows ARMED, DISABLED or NOT PROTECTED.
+- There is no permanent notification. The app only shows something when the keys alarm rings,
+  or once when protection stops: if Bluetooth, Location or notification access is switched off
+  and cannot be repaired within a minute (Bluetooth is switched back on automatically), one
+  notification appears. It is never repeated for the same problem and disappears once fixed.
+  It can be turned off in Settings.
+- The watchdog runs inside the notification listener (which Android keeps running) and a
+  15 minute background job as a safety net.
+- "Pause" (1 hour, 8 hours, or until resumed) silences everything on purpose.
 
 The app cannot see the tag itself. It depends on the Chipolo app or Find Hub raising the alert.
 
+## Screens
+
+Home (status, pause, last alarm), Alerts (learned triggers and recent tracker notifications),
+Settings (warnings, alarm sound, vibration, tests) and Setup (the checklist). Built with Jetpack
+Compose and Material 3 in a mint green and light blue palette (`ui/Theme.kt`).
+
 ## Build
 
-Every push to `main` runs `.github/workflows/build.yml`, which builds a signed APK and
-publishes it as a GitHub release. Nothing needs to be installed locally.
+Every pull request runs `.github/workflows/build.yml` as a check (build only; the APK is attached
+to the run). Every push to `main` builds a signed APK and publishes it as a GitHub release, so
+merging a pull request makes a new version. Nothing needs to be installed locally.
+
+Latest APK: https://github.com/glyphack-morph/key-alarm/releases/latest/download/key-alarm.apk
 
 The signing key lives in the repository secrets `KEYSTORE_B64` and `KEYSTORE_PASSWORD`, with a
 backup in `.signing/` on the machine that created the project (not in git). Keep it: an APK
@@ -34,7 +47,7 @@ signed with another key cannot be installed over the existing app.
    version, choose "Install anyway".
 2. Settings > Apps > Key Alarm > three dots, top right > "Allow restricted settings". Without
    this, Android refuses to give a sideloaded app notification access.
-3. Open Key Alarm and tap every "Fix" button until the checklist is all OK.
+3. Open Key Alarm, tap "Continue setup" and tap every "Fix" button until the checklist is done.
 4. Settings > Apps > Key Alarm > Battery > Unrestricted. Do the same for the Chipolo app and
    Find Hub.
 5. Settings > Battery > Background usage limits: make sure Key Alarm, Chipolo and Find Hub are
@@ -42,14 +55,15 @@ signed with another key cannot be installed over the existing app.
    apps".
 6. In the Chipolo app turn on Out of Range Alerts for the tag. In Find Hub open the tag, tap
    the gear and turn on "Notify when left behind".
-7. In Key Alarm run "Test the full chain". Then do one real test: walk away from the keys, wait
-   for the alarm or the plain notification, and on the Learn section tap "Use as trigger" on
-   the alert that appeared.
+7. In Key Alarm run "Test the whole chain" (Settings). Then do one real test: walk away from the
+   keys, wait for the alarm or the plain notification, and on the Alerts tab tap "Use as trigger"
+   on the alert that appeared.
 
 ## Files
 
 - `GuardListener.kt`: reads notifications, decides what is a left-behind alert.
-- `GuardService.kt`: watchdog, status notification, warning logic.
-- `AlarmPlayer.kt`: sound, vibration, alarm notification.
+- `Watchdog.kt`: notices when protection stops, repairs it or shows the one-time notice.
 - `Health.kt`: the checks and the self repair.
-- `MainActivity.kt`, `AlarmActivity.kt`: the two screens.
+- `AlarmPlayer.kt`: sound, vibration, alarm notification, notification channels.
+- `MainActivity.kt`, `AlarmActivity.kt`: the two activities.
+- `ui/`: the Compose screens, theme and icons.
