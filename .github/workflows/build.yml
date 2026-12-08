@@ -1,8 +1,11 @@
 name: Build APK
 
+# Pull requests: build only, as a check (the APK is attached to the run as an artifact).
+# main: build and publish a release.
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -44,9 +47,10 @@ jobs:
           path: key-alarm.apk
 
       - name: Publish release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v1.0.${{ github.run_number }}" key-alarm.apk \
-            --title "Key Alarm 1.0.${{ github.run_number }}" \
+          gh release create "v2.0.${{ github.run_number }}" key-alarm.apk \
+            --title "Key Alarm 2.0.${{ github.run_number }}" \
             --notes "Built from ${{ github.sha }}. Install over the previous version; settings are kept."
