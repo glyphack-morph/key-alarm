@@ -1,6 +1,12 @@
 package app.keyalarm
 
 import android.app.Notification
+import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.location.LocationManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -16,27 +22,71 @@ object Matcher {
         RegexOption.IGNORE_CASE
     )
 
-    /** Apps whose notifications are always recorded on the Learn screen. */
+    /** Apps whose notifications are always recorded on the Alerts screen. */
     fun isTrackerApp(pkg: String): Boolean = pkg.contains("chipolo", ignoreCase = true) || pkg == FIND_HUB
 
     fun mayAlert(pkg: String): Boolean = isTrackerApp(pkg) || pkg == PLAY_SERVICES
 }
 
-/** Watches the Chipolo and Find Hub notifications and turns a left-behind alert into the alarm. */
+/**
+ * Watches the Chipolo and Find Hub notifications and turns a left-behind alert into the alarm.
+ * Android keeps this service running as long as notification access is granted, so it also
+ * hosts the watchdog's Bluetooth / Location monitoring.
+ */
 class GuardListener : NotificationListenerService() {
     companion object {
         @Volatile
         var connected = false
     }
 
+    private var receiverRegistered = false
+
+    private val stateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            Watchdog.onStateChanged(this@GuardListener)
+        }
+    }
+
     override fun onListenerConnected() {
         connected = true
-        GuardService.start(this)
+        Channels.ensure(this)
+        Watchdog.schedule(this)
+        if (!receiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                addAction(LocationManager.MODE_CHANGED_ACTION)
+                addAction(LocationManager.PROVIDERS_CHANGED_ACTION)
+                addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
+            }
+            try {
+                registerReceiver(stateReceiver, filter)
+                receiverRegistered = true
+            } catch (e: Exception) {
+                Log.w("KeyAlarm", "could not watch Bluetooth / Location", e)
+            }
+        }
+        Watchdog.onStateChanged(this)
     }
 
     override fun onListenerDisconnected() {
         connected = false
-        GuardService.start(this)
+        unregister()
+        Watchdog.onStateChanged(this)
+    }
+
+    override fun onDestroy() {
+        connected = false
+        unregister()
+        super.onDestroy()
+    }
+
+    private fun unregister() {
+        if (!receiverRegistered) return
+        receiverRegistered = false
+        try {
+            unregisterReceiver(stateReceiver)
+        } catch (e: Exception) {
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -55,6 +105,7 @@ class GuardListener : NotificationListenerService() {
 
         if (pkg == packageName) {
             if (channel == Channels.SELFTEST) {
+                cancelNotification(sbn.key)
                 AlarmPlayer.start(
                     this, AlarmPlayer.Kind.TEST,
                     "Self-test passed: a notification was seen and turned into this alarm."
@@ -80,9 +131,8 @@ class GuardListener : NotificationListenerService() {
         val guessed = Matcher.mayAlert(pkg) && keyword
         if (!learned && !guessed) return
 
-        val stamp = java.text.DateFormat.getDateTimeInstance().format(java.util.Date())
         if (Prefs.isPaused(this)) {
-            Prefs.setLastEvent(this, "$stamp: alert ignored because Key Alarm was disabled. $title")
+            Prefs.setLastEvent(this, "Alert ignored while paused", "$title $text".trim())
             return
         }
         // A stopped alarm is not restarted by the same notification being updated.

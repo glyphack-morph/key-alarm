@@ -1,32 +1,36 @@
 package app.keyalarm
 
-import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
 import android.view.WindowManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.keyalarm.ui.AlarmScreen
+import app.keyalarm.ui.KeyAlarmTheme
 
-/** Full-screen alarm, shown over the lock screen. */
-class AlarmActivity : Activity() {
+/** Full-screen alarm, shown over the lock screen. Closes itself when the alarm stops. */
+class AlarmActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
-    private lateinit var title: TextView
-    private lateinit var body: TextView
+    private var kind by mutableStateOf(AlarmPlayer.active)
+    private var reason by mutableStateOf(AlarmPlayer.reason)
 
     private val poll = object : Runnable {
         override fun run() {
-            val kind = AlarmPlayer.active
-            if (kind == null) {
+            val k = AlarmPlayer.active
+            if (k == null) {
                 finish()
                 return
             }
-            title.text = kind.title
-            body.text = AlarmPlayer.reason
-            handler.postDelayed(this, 1000)
+            kind = k
+            reason = AlarmPlayer.reason
+            handler.postDelayed(this, 500)
         }
     }
 
@@ -35,47 +39,28 @@ class AlarmActivity : Activity() {
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-
-        val pad = (24 * resources.displayMetrics.density).toInt()
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(pad, pad, pad, pad)
-            setBackgroundColor(Color.rgb(183, 28, 28))
-        }
-        title = TextView(this).apply {
-            textSize = 30f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-        }
-        body = TextView(this).apply {
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(0, pad, 0, pad * 2)
-        }
-        val stop = Button(this).apply {
-            text = "STOP"
-            textSize = 24f
-            setOnClickListener {
-                AlarmPlayer.stop(this@AlarmActivity)
-                finish()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
+        setContent {
+            KeyAlarmTheme {
+                AlarmScreen(
+                    isTest = kind == AlarmPlayer.Kind.TEST,
+                    reason = reason,
+                    onStop = {
+                        AlarmPlayer.stop(this)
+                        finish()
+                    },
+                    onStopAndPause = {
+                        AlarmPlayer.stop(this)
+                        Prefs.pause(this, 60)
+                        Watchdog.onStateChanged(this)
+                        finish()
+                    },
+                )
             }
         }
-        val stopPause = Button(this).apply {
-            text = "Stop and disable for 1 hour"
-            setOnClickListener {
-                AlarmPlayer.stop(this@AlarmActivity)
-                Prefs.pause(this@AlarmActivity, 60)
-                GuardService.start(this@AlarmActivity)
-                finish()
-            }
-        }
-        root.addView(title)
-        root.addView(body)
-        root.addView(stop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, pad * 5))
-        root.addView(stopPause)
-        setContentView(root)
     }
 
     override fun onResume() {

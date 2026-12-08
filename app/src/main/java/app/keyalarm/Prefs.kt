@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One captured notification from an alert source app, shown on the Learn screen. */
+/** One captured notification from an alert source app, shown on the Alerts screen. */
 data class Captured(
     val time: Long,
     val pkg: String,
@@ -16,6 +16,9 @@ data class Captured(
     val ruleKey: String get() = "$pkg|$channel"
 }
 
+/** The last thing that happened, for the "Last alarm" card. */
+data class Event(val time: Long, val title: String, val text: String)
+
 object Prefs {
     const val INDEFINITE = Long.MAX_VALUE
     private const val MAX_CAPTURED = 30
@@ -23,35 +26,58 @@ object Prefs {
     private fun sp(c: Context): SharedPreferences =
         c.applicationContext.getSharedPreferences("guard", Context.MODE_PRIVATE)
 
-    // ---- disable / re-arm ----
+    // ---- pause / resume ----
 
     fun pausedUntil(c: Context): Long = sp(c).getLong("pausedUntil", 0L)
 
     fun isPaused(c: Context): Boolean = pausedUntil(c) > System.currentTimeMillis()
 
-    /** minutes <= 0 means "until I re-arm". */
+    /** minutes <= 0 means "until I resume". */
     fun pause(c: Context, minutes: Int) {
         val until = if (minutes <= 0) INDEFINITE else System.currentTimeMillis() + minutes * 60_000L
-        sp(c).edit().putLong("pausedUntil", until).putLong("lastReminder", System.currentTimeMillis()).apply()
+        sp(c).edit().putLong("pausedUntil", until).apply()
     }
 
     fun resume(c: Context) {
         sp(c).edit().putLong("pausedUntil", 0L).apply()
     }
 
-    fun lastReminder(c: Context): Long = sp(c).getLong("lastReminder", 0L)
-
-    fun setLastReminder(c: Context, t: Long) {
-        sp(c).edit().putLong("lastReminder", t).apply()
-    }
-
     // ---- setup state ----
 
-    /** True once every health check has passed at least once. Warnings only start after that. */
+    /** True once every required check has passed at least once. Warnings only start after that. */
     fun armedOnce(c: Context): Boolean = sp(c).getBoolean("armedOnce", false)
 
     fun setArmedOnce(c: Context) {
-        sp(c).edit().putBoolean("armedOnce", true).apply()
+        if (!armedOnce(c)) sp(c).edit().putBoolean("armedOnce", true).apply()
+    }
+
+    // ---- settings ----
+
+    /** Show one notification when protection stops (Bluetooth, Location or access switched off). */
+    fun warnings(c: Context): Boolean = sp(c).getBoolean("warnings", true)
+
+    fun setWarnings(c: Context, on: Boolean) {
+        sp(c).edit().putBoolean("warnings", on).apply()
+    }
+
+    fun vibrate(c: Context): Boolean = sp(c).getBoolean("vibrate", true)
+
+    fun setVibrate(c: Context, on: Boolean) {
+        sp(c).edit().putBoolean("vibrate", on).apply()
+    }
+
+    /** Alarm sound URI, or null for the phone's alarm sound. */
+    fun sound(c: Context): String? = sp(c).getString("sound", null)
+
+    fun setSound(c: Context, uri: String?) {
+        sp(c).edit().putString("sound", uri).apply()
+    }
+
+    /** The set of problems the user was last warned about, so the same warning is never repeated. */
+    fun warnedFor(c: Context): String = sp(c).getString("warnedFor", "") ?: ""
+
+    fun setWarnedFor(c: Context, key: String) {
+        sp(c).edit().putString("warnedFor", key).apply()
     }
 
     // ---- learned trigger rules ("package|channelId") ----
@@ -66,12 +92,21 @@ object Prefs {
         sp(c).edit().putStringSet("rules", rules(c) - rule).apply()
     }
 
-    // ---- last event, for the status screen ----
+    // ---- last event ----
 
-    fun lastEvent(c: Context): String = sp(c).getString("lastEvent", "") ?: ""
+    fun lastEvent(c: Context): Event? {
+        val p = sp(c)
+        val t = p.getLong("eventTime", 0L)
+        if (t == 0L) return null
+        return Event(t, p.getString("eventTitle", "") ?: "", p.getString("eventText", "") ?: "")
+    }
 
-    fun setLastEvent(c: Context, s: String) {
-        sp(c).edit().putString("lastEvent", s).apply()
+    fun setLastEvent(c: Context, title: String, text: String) {
+        sp(c).edit()
+            .putLong("eventTime", System.currentTimeMillis())
+            .putString("eventTitle", title)
+            .putString("eventText", text)
+            .apply()
     }
 
     // ---- captured notifications ----
@@ -109,5 +144,13 @@ object Prefs {
 
     fun clearCaptured(c: Context) {
         sp(c).edit().remove("captured").apply()
+    }
+
+    /** Drops keys that older versions wrote and nothing reads any more. */
+    fun dropLegacy(c: Context) {
+        val p = sp(c)
+        if (p.contains("lastReminder") || p.contains("lastEvent")) {
+            p.edit().remove("lastReminder").remove("lastEvent").apply()
+        }
     }
 }

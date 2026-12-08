@@ -5,19 +5,21 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
-/** Restarts the watchdog after a reboot or an app update. */
+/** After a reboot or an app update: tidy up old notifications and keep the background check. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        GuardService.start(context)
+        Channels.ensure(context)
+        Prefs.dropLegacy(context)
+        Watchdog.schedule(context)
+        Watchdog.onStateChanged(context)
     }
 }
 
-/** Handles the buttons on the notifications. */
+/** Handles the buttons on the alarm notification. */
 class ActionReceiver : BroadcastReceiver() {
     companion object {
         private const val STOP = "app.keyalarm.STOP"
         private const val PAUSE = "app.keyalarm.PAUSE"
-        private const val RESUME = "app.keyalarm.RESUME"
         private const val MINUTES = "minutes"
 
         private fun pending(c: Context, code: Int, intent: Intent): PendingIntent = PendingIntent.getBroadcast(
@@ -29,8 +31,6 @@ class ActionReceiver : BroadcastReceiver() {
 
         fun pause(c: Context, minutes: Int): PendingIntent =
             pending(c, 100 + minutes, Intent(PAUSE).putExtra(MINUTES, minutes))
-
-        fun resume(c: Context): PendingIntent = pending(c, 2, Intent(RESUME))
     }
 
     override fun onReceive(context: Context, intent: Intent?) {
@@ -40,8 +40,7 @@ class ActionReceiver : BroadcastReceiver() {
                 AlarmPlayer.stop(context)
                 Prefs.pause(context, intent.getIntExtra(MINUTES, 60))
             }
-            RESUME -> Prefs.resume(context)
         }
-        GuardService.start(context)
+        Watchdog.onStateChanged(context)
     }
 }
