@@ -84,12 +84,12 @@ fun AlarmScreen(isTest: Boolean, reason: String, onStop: () -> Unit, onStopAndPa
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = accent),
             ) {
-                Text("Stop", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("Got it", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             }
             if (!isTest) {
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = onStopAndPause) {
-                    Text("Stop and pause for 1 hour", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    Text("Got it, and pause for 1 hour", color = Color.White, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
