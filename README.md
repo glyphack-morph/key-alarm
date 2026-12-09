@@ -8,7 +8,10 @@ stops being able to protect you.
 
 - A notification listener watches the Chipolo app and Google Find Hub. When either shows its
   out-of-range or left-behind alert, the app plays the alarm sound on the alarm stream at full
-  volume, vibrates, and shows a full-screen stop button. Silent mode does not mute it.
+  volume, vibrates, and shows a full-screen alarm when the phone is locked. Silent mode does not
+  mute it. One touch acknowledges it: "Got it" on the notification, a tap on the notification
+  itself (also on Samsung's small pop-ups, which hide buttons), swiping it away, or "Got it" on
+  the full-screen alarm.
 - There is no permanent notification. The app only shows something when the keys alarm rings,
   or once when protection stops: if Bluetooth, Location or notification access is switched off
   and cannot be repaired within a minute (Bluetooth is switched back on automatically), one

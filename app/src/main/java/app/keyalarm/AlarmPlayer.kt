@@ -218,20 +218,25 @@ object AlarmPlayer {
         val open = PendingIntent.getActivity(
             c, 10, Intent(c, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags
         )
+        // Acknowledging is one touch: the "Got it" button, a tap anywhere on the notification
+        // (also on Samsung's small pop-ups, which hide buttons) or swiping it away all stop it.
+        // The full-screen alarm only takes over when the phone is locked.
+        val gotIt = ActionReceiver.stop(c)
+        val hint = "Tap to stop the alarm."
         val noIcon: Icon? = null
         val n = Notification.Builder(c, Channels.ALARM)
             .setSmallIcon(R.drawable.ic_stat_key)
             .setColor(Channels.COLOR)
-            .setContentTitle(kind.title)
-            .setContentText(why)
-            .setStyle(Notification.BigTextStyle().bigText(why))
+            .setContentTitle(if (kind == Kind.KEYS) "Your keys were left behind" else kind.title)
+            .setContentText(hint)
+            .setStyle(Notification.BigTextStyle().bigText(if (why.isBlank()) hint else "$hint\n$why"))
             .setCategory(Notification.CATEGORY_ALARM)
-            .setOngoing(true)
-            .setContentIntent(open)
+            .setContentIntent(gotIt)
+            .setDeleteIntent(gotIt)
             .setFullScreenIntent(open, true)
-            .addAction(Notification.Action.Builder(noIcon, "Stop", ActionReceiver.stop(c)).build())
+            .addAction(Notification.Action.Builder(noIcon, "Got it", gotIt).build())
             .addAction(
-                Notification.Action.Builder(noIcon, "Stop and pause 1 h", ActionReceiver.pause(c, 60)).build()
+                Notification.Action.Builder(noIcon, "Pause 1 hour", ActionReceiver.pause(c, 60)).build()
             )
             .build()
         c.getSystemService(NotificationManager::class.java).notify(Channels.ID_ALARM, n)
