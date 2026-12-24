@@ -13,32 +13,61 @@ import android.service.notification.NotificationListenerService
 import android.util.Log
 
 /**
- * Everything that has to be true for a left-behind alert to reach the alarm.
- * Required checks are shown first in Setup. Blockers (access, Bluetooth, Location) are the
- * ones the watchdog warns about once setup is finished.
+ * Everything that has to be true for a left-behind message to reach the alarm, in the order
+ * Setup asks for it: the four required switches (easy ones first), then the two extras.
+ * Blockers (access, Bluetooth, Location) are the ones the watchdog warns about once setup is
+ * finished.
  */
 object Health {
-    enum class Check(val title: String, val detail: String, val required: Boolean) {
+    /**
+     * [why] and [action] are shown in Setup. [problem] is what Home says when a required
+     * switch that worked is off again.
+     */
+    enum class Check(
+        val title: String,
+        val why: String,
+        val action: String,
+        val required: Boolean,
+        val problem: String = "",
+    ) {
+        BLUETOOTH(
+            "Bluetooth",
+            "Your phone finds the tracker over Bluetooth.",
+            "Turn on Bluetooth",
+            true,
+            "Bluetooth is off, so your tracker can't tell when your keys are left behind.",
+        ),
+        LOCATION(
+            "Location",
+            "Android only looks for trackers while Location is on.",
+            "Turn on Location",
+            true,
+            "Location is off. Android needs it to find your tracker.",
+        ),
+        NOTIFICATIONS_ALLOWED(
+            "Notifications",
+            "So the alarm can appear on your lock screen.",
+            "Allow notifications",
+            true,
+            "Notifications for Key Alarm are blocked, so the alarm can't show.",
+        ),
         NOTIFICATION_ACCESS(
             "Notification access",
-            "Lets Key Alarm read the left-behind alerts from Chipolo and Find Hub.",
+            "So Key Alarm can see the message from Chipolo or Find Hub. In the list that opens, switch on Key Alarm.",
+            "Open notification access",
             true,
+            "Key Alarm can no longer see your tracker's messages.",
         ),
-        BLUETOOTH("Bluetooth", "Your phone talks to the tag over Bluetooth.", true),
-        LOCATION("Location", "Android needs Location on to find Bluetooth tags.", true),
-        NOTIFICATIONS_ALLOWED(
-            "Alarm screen",
-            "Allow notifications so the alarm can show over the lock screen.",
-            true,
+        BATTERY_UNRESTRICTED(
+            "Battery",
+            "Let Key Alarm use the battery without limits, so Android does not put it to sleep.",
+            "Allow",
+            false,
         ),
         NEARBY_PERMISSION(
             "Nearby devices",
-            "Lets Key Alarm switch Bluetooth back on if it gets turned off.",
-            false,
-        ),
-        BATTERY_UNRESTRICTED(
-            "Battery: unrestricted",
-            "Stops Android from putting Key Alarm to sleep.",
+            "Lets Key Alarm switch Bluetooth back on when it gets turned off.",
+            "Allow",
             false,
         ),
     }
@@ -60,13 +89,12 @@ object Health {
 
     fun blockers(c: Context): List<Check> = BLOCKERS.filter { !passes(c, it) }
 
-    /** Short text for a list of blockers, e.g. "Location is off". */
+    /** Short text for switches that are off, e.g. "Bluetooth is off, Location is off". */
     fun describe(problems: List<Check>): String = problems.joinToString(", ") {
         when (it) {
-            Check.NOTIFICATION_ACCESS -> "notification access was removed"
-            Check.BLUETOOTH -> "Bluetooth is off"
-            Check.LOCATION -> "Location is off"
-            else -> it.title
+            Check.NOTIFICATION_ACCESS -> "notification access was taken away"
+            Check.NOTIFICATIONS_ALLOWED -> "notifications are blocked"
+            else -> "${it.title} is off"
         }
     }.replaceFirstChar { it.uppercase() }
 

@@ -29,8 +29,8 @@ object Channels {
     const val ID_SELFTEST = 4
     const val ID_PROTECTION = 5
 
-    /** Accent colour of the app's notifications (deep mint). */
-    const val COLOR = 0xFF13806B.toInt()
+    /** Accent colour of the app's notifications (the app's mint). */
+    const val COLOR = 0xFF0B7461.toInt()
 
     /** Channels and notification ids of older versions: the permanent status and the reminder. */
     private val OLD_CHANNELS = listOf("status", "reminder")
@@ -48,12 +48,12 @@ object Channels {
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(PROTECTION, "Protection problems", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "One notice when Bluetooth, Location or notification access is switched off."
+            NotificationChannel(PROTECTION, "Not working", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "One notification when Bluetooth, Location or notification access is switched off."
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(SELFTEST, "Self-test", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(SELFTEST, "Lock screen test", NotificationManager.IMPORTANCE_LOW)
         )
         for (id in OLD_IDS) nm.cancel(id)
         for (ch in OLD_CHANNELS) {
@@ -66,7 +66,7 @@ object Channels {
 object AlarmPlayer {
     enum class Kind(val title: String, val maxMillis: Long) {
         KEYS("Keys left behind", 10 * 60_000L),
-        TEST("Test alarm", 15_000L),
+        TEST("Only a test", 15_000L),
     }
 
     @Volatile
@@ -218,10 +218,10 @@ object AlarmPlayer {
         val open = PendingIntent.getActivity(
             c, 10, Intent(c, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags
         )
-        // Acknowledging is one touch: the "Got it" button, a tap anywhere on the notification
+        // Stopping is one touch: the "Stop" button, a tap anywhere on the notification
         // (also on Samsung's small pop-ups, which hide buttons) or swiping it away all stop it.
         // The full-screen alarm only takes over when the phone is locked.
-        val gotIt = ActionReceiver.stop(c)
+        val stop = ActionReceiver.stop(c)
         val hint = "Tap to stop the alarm."
         val noIcon: Icon? = null
         val n = Notification.Builder(c, Channels.ALARM)
@@ -231,12 +231,12 @@ object AlarmPlayer {
             .setContentText(hint)
             .setStyle(Notification.BigTextStyle().bigText(if (why.isBlank()) hint else "$hint\n$why"))
             .setCategory(Notification.CATEGORY_ALARM)
-            .setContentIntent(gotIt)
-            .setDeleteIntent(gotIt)
+            .setContentIntent(stop)
+            .setDeleteIntent(stop)
             .setFullScreenIntent(open, true)
-            .addAction(Notification.Action.Builder(noIcon, "Got it", gotIt).build())
+            .addAction(Notification.Action.Builder(noIcon, "Stop", stop).build())
             .addAction(
-                Notification.Action.Builder(noIcon, "Pause 1 hour", ActionReceiver.pause(c, 60)).build()
+                Notification.Action.Builder(noIcon, "Stop and pause 1 hour", ActionReceiver.pause(c, 60)).build()
             )
             .build()
         c.getSystemService(NotificationManager::class.java).notify(Channels.ID_ALARM, n)
