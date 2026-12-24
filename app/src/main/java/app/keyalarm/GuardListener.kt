@@ -22,14 +22,16 @@ object Matcher {
         RegexOption.IGNORE_CASE
     )
 
-    /** Apps whose notifications are always recorded on the Alerts screen. */
+    fun saysLeftBehind(title: String, text: String): Boolean = KEYWORDS.containsMatchIn("$title $text")
+
+    /** Apps whose notifications are always recorded on the Tracker message page. */
     fun isTrackerApp(pkg: String): Boolean = pkg.contains("chipolo", ignoreCase = true) || pkg == FIND_HUB
 
     fun mayAlert(pkg: String): Boolean = isTrackerApp(pkg) || pkg == PLAY_SERVICES
 }
 
 /**
- * Watches the Chipolo and Find Hub notifications and turns a left-behind alert into the alarm.
+ * Watches the Chipolo and Find Hub notifications and turns a left-behind message into the alarm.
  * Android keeps this service running as long as notification access is granted, so it also
  * hosts the watchdog's Bluetooth / Location monitoring.
  */
@@ -108,7 +110,7 @@ class GuardListener : NotificationListenerService() {
                 cancelNotification(sbn.key)
                 AlarmPlayer.start(
                     this, AlarmPlayer.Kind.TEST,
-                    "Self-test passed: a notification was seen and turned into this alarm."
+                    "Test passed. Key Alarm saw the test message and rang."
                 )
             }
             return
@@ -121,23 +123,24 @@ class GuardListener : NotificationListenerService() {
             .mapNotNull { extras?.getCharSequence(it)?.toString() }
             .distinct()
             .joinToString(" ")
-        val keyword = Matcher.KEYWORDS.containsMatchIn("$title $text")
+        val keyword = Matcher.saysLeftBehind(title, text)
 
         if (Matcher.isTrackerApp(pkg) || (pkg == Matcher.PLAY_SERVICES && keyword)) {
             Prefs.capture(this, Captured(System.currentTimeMillis(), pkg, channel, title, text))
         }
 
+        val message = listOf(title, text).filter { it.isNotBlank() }.joinToString("\n")
         val learned = "$pkg|$channel" in Prefs.rules(this)
         val guessed = Matcher.mayAlert(pkg) && keyword
         if (!learned && !guessed) return
 
         if (Prefs.isPaused(this)) {
-            Prefs.setLastEvent(this, "Alert ignored while paused", "$title $text".trim())
+            Prefs.setLastEvent(this, Event.IGNORED, message)
             return
         }
         // A stopped alarm is not restarted by the same notification being updated.
         if (System.currentTimeMillis() - AlarmPlayer.lastStopped < 60_000L) return
 
-        AlarmPlayer.start(this, AlarmPlayer.Kind.KEYS, "$title $text".trim())
+        AlarmPlayer.start(this, AlarmPlayer.Kind.KEYS, message)
     }
 }

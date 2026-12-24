@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.media.RingtoneManager
 import android.net.Uri
@@ -54,7 +55,7 @@ class MainActivity : ComponentActivity(), AppActions {
 
     private val nearbyPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted && !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)) {
-            openAppDetails()
+            openAppSettings()
         }
         refresh()
     }
@@ -64,10 +65,14 @@ class MainActivity : ComponentActivity(), AppActions {
         Channels.ensure(this)
         Prefs.dropLegacy(this)
         Watchdog.schedule(this)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-        )
+        // Clear bars over the app's own background, with icons that suit light or dark mode.
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val bars = if (night == Configuration.UI_MODE_NIGHT_YES) {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         refresh()
         setContent {
             KeyAlarmTheme {
@@ -126,11 +131,11 @@ class MainActivity : ComponentActivity(), AppActions {
                     startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri))
             }
         } catch (e: Exception) {
-            openAppDetails()
+            openAppSettings()
         }
     }
 
-    private fun openAppDetails() {
+    override fun openAppSettings() {
         try {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         } catch (e: Exception) {
@@ -142,15 +147,15 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     override fun testChain() {
-        Toast.makeText(this, "Lock your phone now. The alarm rings in 5 seconds.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Lock your phone now. It rings in 5 seconds.", Toast.LENGTH_LONG).show()
         handler.postDelayed({ postSelfTest() }, 5000)
     }
 
     private fun postSelfTest() {
         val n = Notification.Builder(this, Channels.SELFTEST)
             .setSmallIcon(R.drawable.ic_stat_key)
-            .setContentTitle("Key Alarm self-test")
-            .setContentText("If the alarm rings, the whole chain works.")
+            .setContentTitle("Key Alarm test")
+            .setContentText("If the alarm rings, everything works.")
             .setAutoCancel(true)
             .build()
         val nm = getSystemService(NotificationManager::class.java)

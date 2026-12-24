@@ -1,111 +1,141 @@
 package app.keyalarm.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
+/** Behind the gear: the three real settings, and the doors to everything else. */
 @Composable
 fun SettingsScreen(
     state: AppState,
     actions: AppActions,
-    padding: PaddingValues,
-    openSetup: () -> Unit,
-    openAbout: () -> Unit,
+    onBack: () -> Unit,
+    open: (Screen) -> Unit,
+    show: (Sheet) -> Unit,
 ) {
+    val p = palette
     val soundName = remember(state.sound) { actions.soundName(state.sound) }
-    val toFix = state.missingRequired.size + state.missingRecommended.size
-    Column(
-        Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(PagePadding)
-    ) {
-        ScreenHeader("Settings")
+    Page("Settings", onBack) {
+        Spacer(Modifier.height(14.dp))
+        GroupLabel("Alarm")
+        Card {
+            LinkRow(AppIcons.Music, "Sound", soundName, onClick = actions::pickSound)
+            Hairline()
+            SwitchRow(AppIcons.Vibration, "Vibrate", null, state.vibrate, actions::setVibrate)
+            Hairline()
+            LinkRow(AppIcons.Volume, "Test the alarm") { show(Sheet.TEST) }
+        }
 
-        SectionTitle("Protection")
-        Panel {
-            ListRow(
-                AppIcons.Checklist,
-                "Setup checklist",
-                if (toFix == 0) "Everything is set" else "Bluetooth, Location, permissions",
-                onClick = openSetup,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (toFix == 0) {
-                        StatusChip("All set", Palette.Mint, Palette.MintPale, AppIcons.Done)
-                    } else {
-                        StatusChip("$toFix to fix", Palette.Coral, Palette.CoralPale)
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Chevron()
-                }
+        Spacer(Modifier.height(20.dp))
+        GroupLabel("Keeping watch")
+        Card {
+            val left = state.stepsLeft
+            val setup = when {
+                !state.switchesDone -> if (state.armedOnce) "Not working" else "Not finished"
+                left == 0 -> "All set"
+                left == 1 -> "1 step left"
+                else -> "$left steps left"
             }
-            RowDivider()
-            ListRow(
-                AppIcons.BellRing,
-                "Warn me if protection stops",
-                "One notification if Bluetooth, Location or access is turned off",
-                onClick = { actions.setWarnings(!state.warnings) },
-            ) { MintSwitch(state.warnings) { actions.setWarnings(it) } }
+            val setupColor = if (state.armedOnce && !state.switchesDone) p.coral else p.inkSoft
+            LinkRow(AppIcons.Checklist, "Setup", value = setup, valueColor = setupColor) { open(Screen.SETUP) }
+            Hairline()
+            LinkRow(AppIcons.Bell, "Tracker message", value = if (state.rules.isEmpty()) "Not yet" else "Learned") {
+                open(Screen.MESSAGE)
+            }
+            Hairline()
+            SwitchRow(
+                AppIcons.BellRing, "Warn me if it stops", "One notification if something it needs is switched off.",
+                state.warnings, actions::setWarnings,
+            )
         }
 
-        SectionTitle("Alarm")
-        Panel {
-            ListRow(AppIcons.Music, "Alarm sound", soundName, onClick = actions::pickSound) { Chevron() }
-            RowDivider()
-            ListRow(
-                AppIcons.Vibration,
-                "Vibrate",
-                "Vibrate while the alarm rings",
-                onClick = { actions.setVibrate(!state.vibrate) },
-            ) { MintSwitch(state.vibrate) { actions.setVibrate(it) } }
+        Spacer(Modifier.height(20.dp))
+        GroupLabel("About")
+        Card {
+            LinkRow(AppIcons.Info, "How it works") { show(Sheet.HOW) }
         }
 
-        SectionTitle("Test")
-        Panel {
-            ListRow(
-                AppIcons.Volume, "Test alarm sound", "Rings for 15 seconds",
-                tint = Palette.Blue, badge = Palette.BluePale, onClick = actions::testAlarm,
-            ) { Chevron() }
-            RowDivider()
-            ListRow(
-                AppIcons.Play, "Test the whole chain", "Lock your phone; it rings 5 seconds later",
-                tint = Palette.Blue, badge = Palette.BluePale, onClick = actions::testChain,
-            ) { Chevron() }
-        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            "Key Alarm ${state.version}", style = Type.caption, color = p.inkSoft, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+        )
+    }
+}
 
-        SectionTitle("About")
-        Panel {
-            ListRow(AppIcons.Info, "How it works", onClick = openAbout) { Chevron() }
-            RowDivider()
-            ListRow(AppIcons.Key, "Version", state.version)
+/** A row that leads somewhere: icon, title, optional second line or value, chevron. */
+@Composable
+private fun LinkRow(
+    icon: ImageVector,
+    title: String,
+    text: String? = null,
+    value: String? = null,
+    valueColor: Color = palette.inkSoft,
+    onClick: () -> Unit,
+) {
+    SettingRow(icon, title, text, Modifier.clickable(onClick = onClick)) {
+        if (value != null) {
+            Text(value, style = Type.bodySmall, color = valueColor)
+            Spacer(Modifier.width(4.dp))
         }
+        Chevron()
+    }
+}
+
+/** A row that is a switch. The whole row is the touch target. */
+@Composable
+private fun SwitchRow(icon: ImageVector, title: String, text: String?, on: Boolean, onChange: (Boolean) -> Unit) {
+    val p = palette
+    SettingRow(icon, title, text, Modifier.toggleable(on, role = Role.Switch, onValueChange = onChange)) {
+        Switch(
+            checked = on,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = p.onMint,
+                checkedTrackColor = p.mint,
+                checkedBorderColor = p.mint,
+                uncheckedThumbColor = p.lineStrong,
+                uncheckedTrackColor = p.sunken,
+                uncheckedBorderColor = p.lineStrong,
+            ),
+        )
     }
 }
 
 @Composable
-fun MintSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
-    Switch(
-        checked = checked,
-        onCheckedChange = onChange,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = Color.White,
-            checkedTrackColor = Palette.Mint,
-            checkedBorderColor = Palette.Mint,
-            uncheckedThumbColor = Palette.InkSoft,
-            uncheckedTrackColor = Palette.MintPale,
-            uncheckedBorderColor = Palette.InkSoft,
-        ),
-    )
+private fun SettingRow(icon: ImageVector, title: String, text: String?, modifier: Modifier, trailing: @Composable () -> Unit) {
+    val p = palette
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = p.mint)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Type.row, color = p.ink)
+            if (text != null) Text(text, style = Type.caption, color = p.inkSoft)
+        }
+        Spacer(Modifier.width(12.dp))
+        trailing()
+    }
 }

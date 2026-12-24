@@ -23,9 +23,34 @@ data class AppState(
 ) {
     enum class Status { PROTECTED, PAUSED, PROBLEM, SETUP }
 
-    val missingRequired: List<Health.Check> get() = checks.filter { it.first.required && !it.second }.map { it.first }
-    val missingRecommended: List<Health.Check> get() = checks.filter { !it.first.required && !it.second }.map { it.first }
-    val doneCount: Int get() = checks.count { it.second }
+    /** The four switches Key Alarm cannot work without, and the two that keep it awake. */
+    val switches: List<Pair<Health.Check, Boolean>> get() = checks.filter { it.first.required }
+    val extras: List<Pair<Health.Check, Boolean>> get() = checks.filter { !it.first.required }
+    val missingRequired: List<Health.Check> get() = switches.filter { !it.second }.map { it.first }
+    val switchesOn: Int get() = switches.count { it.second }
+
+    // The four steps of Setup. Only the first is needed for the alarm to work.
+    val switchesDone: Boolean get() = missingRequired.isEmpty()
+    val extrasDone: Boolean get() = extras.all { it.second }
+
+    /** The real test: a message was learned, or the alarm has rung for a real one. */
+    val triedDone: Boolean get() = rules.isNotEmpty() || lastEvent?.rang == true
+
+    /** Key Alarm cannot look into the tracker app. A real message proves it is set up. */
+    val trackerDone: Boolean get() = triedDone || lastEvent != null
+    val steps: List<Boolean> get() = listOf(switchesDone, trackerDone, extrasDone, triedDone)
+    val stepsLeft: Int get() = steps.count { !it }
+
+    /**
+     * One card per kind of message from the tracker apps, newest first. Learning works per
+     * kind, so showing every single message would only repeat the same choice. Of each kind
+     * the newest message that says "left behind" is shown, or else the newest one. Kinds that
+     * say "left behind" come first: they are the ones the user is looking for.
+     */
+    val kinds: List<Captured>
+        get() = captured.groupBy { it.ruleKey }.values
+            .map { all -> all.firstOrNull { it.saysLeftBehind } ?: all.first() }
+            .sortedByDescending { it.saysLeftBehind }
 
     val status: Status
         get() = when {
@@ -61,6 +86,7 @@ interface AppActions {
     fun pause(minutes: Int)
     fun resume()
     fun fix(check: Health.Check)
+    fun openAppSettings()
     fun testAlarm()
     fun testChain()
     fun useAsTrigger(rule: String)
@@ -72,7 +98,7 @@ interface AppActions {
     fun soundName(uri: String?): String
 }
 
-/** Friendly name of an alert source app. */
+/** Friendly name of a tracker app. */
 fun appName(pkg: String): String = when {
     pkg.contains("chipolo", ignoreCase = true) -> "Chipolo"
     pkg == Matcher.FIND_HUB -> "Find Hub"

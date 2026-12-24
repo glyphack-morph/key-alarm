@@ -16,7 +16,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 
 /**
- * Notices when the app cannot protect you (notification access, Bluetooth or Location switched
+ * Notices when the app stops working (notification access, Bluetooth or Location switched
  * off), repairs what it can, and otherwise shows ONE notification. It never shows anything
  * while things are fine, never repeats the same warning, and removes it once fixed.
  *
@@ -106,7 +106,7 @@ object Watchdog {
         val n = Notification.Builder(c, Channels.PROTECTION)
             .setSmallIcon(R.drawable.ic_stat_key)
             .setColor(Channels.COLOR)
-            .setContentTitle("Key Alarm can't protect you")
+            .setContentTitle("Key Alarm is not working")
             .setContentText(Health.describe(problems) + ". Tap to fix.")
             .setContentIntent(open)
             .setAutoCancel(true)

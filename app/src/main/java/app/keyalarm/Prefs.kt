@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One captured notification from an alert source app, shown on the Alerts screen. */
+/** One captured notification from a tracker app, shown on the Tracker message page. */
 data class Captured(
     val time: Long,
     val pkg: String,
@@ -13,11 +13,22 @@ data class Captured(
     val title: String,
     val text: String,
 ) {
+    /** The kind of message: learning one makes every message of that kind ring. */
     val ruleKey: String get() = "$pkg|$channel"
+
+    /** Its wording already makes the alarm ring, also without learning it. */
+    val saysLeftBehind: Boolean get() = Matcher.saysLeftBehind(title, text)
 }
 
-/** The last thing that happened, for the "Last alarm" card. */
-data class Event(val time: Long, val title: String, val text: String)
+/** The last left-behind message: it either rang the alarm or was ignored because of a pause. */
+data class Event(val time: Long, val title: String, val text: String) {
+    val rang: Boolean get() = title != IGNORED
+
+    companion object {
+        /** Stored on the phone by older versions too, so the wording has to stay. */
+        const val IGNORED = "Alert ignored while paused"
+    }
+}
 
 object Prefs {
     const val INDEFINITE = Long.MAX_VALUE

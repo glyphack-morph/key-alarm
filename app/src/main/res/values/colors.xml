@@ -1,5 +1,7 @@
 <resources>
-    <color name="background">#FFF3FAF8</color>
-    <color name="mint">#FF13806B</color>
-    <color name="alarm">#FFD5433B</color>
+    <!-- Only what Android needs before the app draws itself. The app's colours are in ui/Theme.kt. -->
+    <color name="background">#FFF3F9F7</color>
+    <color name="mint">#FF0B7461</color>
+    <color name="alarm">#FFA1241D</color>
+    <bool name="light_bars">true</bool>
 </resources>

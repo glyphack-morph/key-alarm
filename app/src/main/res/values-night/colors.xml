@@ -1,0 +1,5 @@
+<resources>
+    <color name="background">#FF0D1614</color>
+    <color name="mint">#FF63D8B6</color>
+    <bool name="light_bars">false</bool>
+</resources>
